@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Camera Clock</title>
+  <style>
+    :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #000; color: #fff; }
+    body { display: grid; place-items: center; min-height: 100svh; padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)); }
+    main { width: min(100%, 760px); display: grid; justify-items: center; gap: 14px; }
+    header { max-width: 680px; text-align: center; }
+    h1 { margin: 0 0 8px; font-size: clamp(26px, 6vw, 42px); }
+    header p { margin: 0; color: #c8c8c8; font-size: clamp(16px, 3.5vw, 19px); line-height: 1.45; }
+    .project-info { margin-top: 10px; }
+    .project-info a { display: inline-block; padding: 8px 12px; border: 1px solid #3c6f9f; border-radius: 10px; text-decoration: none; }
+    .project-info a:hover, .project-info a:focus-visible { background: #10263a; }
+    a { color: #67b0ff; text-underline-offset: 3px; }
+    #qr-wrap { background: #fff; padding: clamp(14px, 4vw, 28px); width: min(88vw, 64svh, 620px); aspect-ratio: 1; display: grid; place-items: center; }
+    #qr, #qr canvas, #qr img { width: 100% !important; height: 100% !important; image-rendering: pixelated; }
+    #date { color: #c8c8c8; font-size: clamp(20px, 4vw, 34px); margin-top: 8px; }
+    #time { font: 400 clamp(58px, 14vw, 116px)/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
+    label { display: flex; align-items: center; gap: 12px; font-size: clamp(16px, 3.5vw, 22px); }
+    input { width: 58px; height: 32px; accent-color: #1683ff; }
+    #note { max-width: 650px; text-align: center; color: #aaa; font-size: 15px; line-height: 1.35; }
+    button { border: 1px solid #555; border-radius: 10px; background: #171717; color: #eee; padding: 9px 14px; font: inherit; }
+    details { color: #888; text-align: center; font-size: 13px; }
+    footer { margin-top: 10px; padding-top: 16px; border-top: 1px solid #2a2a2a; width: 100%; text-align: center; color: #888; font-size: 14px; line-height: 1.5; }
+    code { overflow-wrap: anywhere; }
+  </style>
+  <script src="qrcode.min.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Camera Clock</h1>
+      <p>Use this phone-friendly clock to synchronize capture times from multiple cameras in <a href="https://www.photo-engineer.com/camera-clock/" target="_blank" rel="noopener">PhotoEngineer</a>. Photograph the QR code with each camera, then run <strong>Tools › Sync Camera Clocks</strong> in PhotoEngineer.</p>
+      <p class="project-info"><a href="https://tjpowell.net/2026/12/18/phone-camera-clock-photoengineer/" target="_blank" rel="noopener">How to use it and project background</a></p>
+    </header>
+    <div id="qr-wrap"><div id="qr" aria-label="PhotoEngineer-compatible camera clock QR code"></div></div>
+    <div id="date"></div>
+    <div id="time"></div>
+    <label><span>Sport / fast bursts: hundredths</span><input id="sport" type="checkbox" role="switch"></label>
+    <div id="note">Photograph this with every camera. Fill at least a quarter of the frame with the code and use 1/250 s or faster.</div>
+    <button id="fullscreen" type="button">Full screen / keep awake</button>
+    <details><summary>Encoded value</summary><code id="payload"></code></details>
+    <footer>Created by ChatGPT and T.J. Powell. Questions? <a href="mailto:tj@tjpowell.net">Contact T.J. Powell</a>.</footer>
+  </main>
+  <script>
+    const qrNode = document.querySelector('#qr');
+    const sportNode = document.querySelector('#sport');
+    const dateNode = document.querySelector('#date');
+    const timeNode = document.querySelector('#time');
+    const payloadNode = document.querySelector('#payload');
+    const noteNode = document.querySelector('#note');
+    let lastPayload = '';
+    let wakeLock;
+
+    function offsetSeconds(date) {
+      return -date.getTimezoneOffset() * 60;
+    }
+
+    function makePayload(now, sport) {
+      if (sport) {
+        // Each code represents the midpoint of its 100 ms display interval.
+        const midpointMs = Math.floor(now.getTime() / 100) * 100 + 50;
+        return `PECLOCK:${midpointMs}:${offsetSeconds(now)}`;
+      }
+      return `PECLOCKS:${Math.floor(now.getTime() / 1000)}:${offsetSeconds(now)}`;
+    }
+
+    function draw() {
+      const now = new Date();
+      const sport = sportNode.checked;
+      const payload = makePayload(now, sport);
+      if (payload !== lastPayload) {
+        qrNode.replaceChildren();
+        new QRCode(qrNode, { text: payload, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.L });
+        lastPayload = payload;
+        payloadNode.textContent = payload;
+      }
+      dateNode.textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+      const base = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+      timeNode.textContent = sport ? `${base}.${String(Math.floor(now.getMilliseconds() / 10)).padStart(2, '0')}` : base;
+      noteNode.textContent = sport
+        ? 'Each code displays for 1/10 s. Take three or four frames at 1/250 s or faster; one may land as the code changes.'
+        : 'Photograph this with every camera. Fill at least a quarter of the frame with the code and use 1/250 s or faster.';
+      requestAnimationFrame(draw);
+    }
+
+    sportNode.addEventListener('change', () => { lastPayload = ''; });
+    document.querySelector('#fullscreen').addEventListener('click', async () => {
+      try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {}
+      try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+    });
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible' && wakeLock?.released) {
+        try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+      }
+    });
+    draw();
+  </script>
+</body>
+</html>
+
